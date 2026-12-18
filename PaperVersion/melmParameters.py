@@ -1444,15 +1444,15 @@ class melm():
         
         else:
             # MODO 2: Validação cruzada K-fold
-            if verbose:
-                print("="*60)
-                print("MODO: Validação Cruzada K-fold")
-                print("="*60)
-                print(f"Arquivo de Dados: {AllData_File}")
-                print(f"K-folds: {kfold}")
-                print(f"Tipo Elm: {'Classificação' if Elm_Type == 1 else 'Regressão'}")
-                print(f"virusNorm: {'Habilitado' if virusNorm else 'Desabilitado'}")
-                print("="*60)
+            print("="*60)
+            print("MODO: Validação Cruzada K-fold")
+            print("="*60)
+            print("\n[ETAPA 1/6] Carregamento e configuração")
+            print(f"Arquivo de Dados: {AllData_File}")
+            print(f"K-folds: {kfold}")
+            print(f"Tipo Elm: {'Classificação' if Elm_Type == 1 else 'Regressão'}")
+            print(f"virusNorm: {'Habilitado' if virusNorm else 'Desabilitado'}")
+            print("="*60)
             
             all_data, samples_index, feature_names = mElmStruct(AllData_File, Elm_Type, sep, verbose, True)
             class_labels = sorted(np.unique(all_data[:, 0]).tolist())
@@ -1464,22 +1464,31 @@ class melm():
                 kf = StratifiedKFold(n_splits=int(kfold), shuffle=True, random_state=nSeed)
             
             n_samples = len(samples_index)
-            print("\nEstimativa operacional mELM (heurística; os tempos reais são registrados por fold):")
+            print("\n[ETAPA 2/6] Estimativa operacional")
+            print("Estimativa mELM (heurística; os tempos reais são registrados por fold):")
             selected_acts = []
             n_features = max(0, all_data.shape[1] - 1)
+            print(f"Limite por ativação: {format_time(max_time)}")
             for candidate in acts:
                 estimate = estimate_melm_kernel_time(n_samples, n_features, nh_list, kfold, candidate)
                 if estimate > max_time and not force_all_kernels:
                     skipped_info[candidate] = {"estimated_seconds": estimate, "limit_seconds": max_time}
-                    print(f"[estimativa] Pulando {candidate}: ~{format_time(estimate)} > limite {format_time(max_time)}")
+                    print(f"⚠️ Ativação {candidate} pulada: estimativa de {format_time(estimate)} excede o limite de {format_time(max_time)}")
                 else:
                     selected_acts.append(candidate)
-                    print(f"[estimativa] {candidate}: ~{format_time(estimate)}" + (" (forçado)" if estimate > max_time else ""))
-            print(f"[estimativa] Total previsto para kernels elegíveis: ~{format_time(sum(estimate_melm_kernel_time(n_samples, n_features, nh_list, kfold, a) for a in selected_acts))}")
+            total_estimate = sum(estimate_melm_kernel_time(n_samples, n_features, nh_list, kfold, a) for a in selected_acts)
+            print(f"Ativações selecionadas: {len(selected_acts)}")
+            print(f"Ativações puladas: {len(skipped_info)}")
+            print(f"Tempo total estimado: ~{format_time(total_estimate)}")
             if not selected_acts:
                 raise ValueError("Todos os kernels foram pulados pela estimativa; aumente -max-time ou use --force-all-kernels.")
             acts = selected_acts
             
+            print(f"[ETAPA 3/6] Ativações selecionadas: {', '.join(selected_acts)}")
+            if skipped_info:
+                print(f"[ETAPA 3/6] Ativações puladas: {', '.join(skipped_info)}")
+            print("\n[ETAPA 4/6] Treinamento e teste por ativação, neurônios e fold")
+
             # Inicia timer global
             global_start_time = time()
             
@@ -1487,7 +1496,7 @@ class melm():
                 for nh_idx, nh in enumerate(nh_list):
                     # ✓ CABEÇALHO INFORMATIVO
                     print('\n' + '='*80)
-                    print(f'  🔹 TESTANDO: Kernel = {af} | Neurônios = {nh}')
+                    print(f'  🔹 TESTANDO: Ativação = {af} | Neurônios = {nh}')
                     print('='*80)
                     
                     acc_train, acc_test, t_train, t_test = [], [], [], []
@@ -1501,7 +1510,7 @@ class melm():
                         
                         # ✓ INFORMAÇÃO DO FOLD ATUAL
                         if verbose:
-                            print(f'  ▶ Fold {i+1}/{kfold} - Kernel: {af}, Neurônios: {nh}')
+                            print(f'  ▶ Fold {i+1}/{kfold} - Ativação: {af}, Neurônios: {nh}')
                         
                         train_data = all_data[samples_index[tr_idx], :]
                         test_data = all_data[samples_index[te_idx], :]
@@ -1548,7 +1557,7 @@ class melm():
                     
                     # ✓ RESUMO DA COMBINAÇÃO COMPLETA
                     print('\n' + '─'*80)
-                    print(f'  📊 RESUMO: {af} com {nh} neurônios ({kfold} folds completos)')
+                    print(f'  📊 RESUMO: Ativação {af} com {nh} neurônios ({kfold} folds completos)')
                     print('─'*80)
                     if Elm_Type == 1:
                         print(f'  Train Accuracy: {mean_tr:.2f}% ± {std_tr:.2f}%')
@@ -1599,7 +1608,7 @@ class melm():
         # Exibe resultados globais
         if verbose:
             print("\n" + "="*60)
-            print("RESULTADOS GLOBAIS (mELM)")
+            print("[ETAPA 5/6] Resultados globais (mELM)")
             print("="*60)
         
         # Determina melhores/piores configurações de acordo com o tipo de tarefa
@@ -1615,7 +1624,7 @@ class melm():
         global_results = {"max": best_test, "min": worst_test, "elm_type": Elm_Type}
         
         if verbose:
-            print(f"\nMelhor Configuração:")
+            print(f"\nMelhor configuração:")
             print(f"  Ativação: {best_test['act']}")
             print(f"  Neurônios Ocultos: {best_test['n_hidden']}")
             if Elm_Type == 1:
