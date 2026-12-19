@@ -28,9 +28,19 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 # VISUALIZAÇÃO DE DADOS E RELATÓRIOS
 #========================================================================
 
-def plot_and_save_cm(cm, title, filename, cm_std=None, class_labels=None, language='pt-br'):
+def confusion_percentages(matrices):
+    """Normaliza cada matriz pelo suporte da classe real antes de agregar."""
+    matrices = np.asarray(matrices, dtype=float)
+    if matrices.ndim != 3 or matrices.shape[1:] != (2, 2):
+        raise ValueError('Esperadas matrizes binárias por fold com formato (N, 2, 2).')
+    support = matrices.sum(axis=2, keepdims=True)
+    return np.divide(matrices, support, out=np.full_like(matrices, np.nan),
+                     where=support != 0) * 100.0
+
+
+def plot_and_save_cm(cm, title, filename, class_labels=None, language='pt-br', cm_folds=None):
     """
-    Gera a matriz de confusão em porcentagem (0–100%) normalizada por linha.
+    Gera a matriz de confusão binária em porcentagem por classe real.
 
     Útil para visualizar:
     - Taxa de Verdadeiro Positivo (TPR)
@@ -53,29 +63,33 @@ def plot_and_save_cm(cm, title, filename, cm_std=None, class_labels=None, langua
         # Interno sklearn: [[TN, FP], [FN, TP]], linhas=real, colunas=previsto.
         # Exibição como no SVM-new: linhas=previsto, colunas=real, ordem [+, -].
         display = np.array([[cm[1, 1], cm[0, 1]], [cm[1, 0], cm[0, 0]]], dtype=float)
-        std = np.zeros_like(cm) if cm_std is None else np.asarray(cm_std, dtype=float)
-        std_display = np.array([[std[1, 1], std[0, 1]], [std[1, 0], std[0, 0]]], dtype=float)
-        col_sums = display.sum(axis=0, keepdims=True)
-        cm_percent = np.divide(display, col_sums, out=np.zeros_like(display), where=col_sums != 0) * 100.0
-        cm_std_percent = np.divide(std_display, col_sums, out=np.zeros_like(std_display), where=col_sums != 0) * 100.0
-        raw = list(class_labels or [0, 1])
+        # Reordena [real, previsto] para [previsto, real], positivo primeiro.
+        # Os desvios são calculados nas porcentagens de cada fold.
+        folds = np.asarray(cm_folds if cm_folds is not None else [cm], dtype=float)
+        percentages = confusion_percentages(folds)[:, ::-1, ::-1].transpose(0, 2, 1)
+        valid = np.isfinite(percentages).any(axis=0)
+        cm_percent = np.zeros((2, 2), dtype=float)
+        cm_std_percent = np.zeros((2, 2), dtype=float)
+        cm_percent[valid] = np.nanmean(percentages[:, valid], axis=0)
+        cm_std_percent[valid] = np.nanstd(percentages[:, valid], axis=0)
         if language == "en":
-            negative = f"Negative class ({raw[0]})"
-            positive = f"Positive class ({raw[1]})"
+            negative = "Negative class"
+            positive = "Positive class"
         else:
-            negative = f"Classe negativa ({raw[0]})"
-            positive = f"Classe positiva ({raw[1]})"
+            negative = "Classe negativa"
+            positive = "Classe positiva"
         x_labels = [positive, negative]
         y_labels = [positive, negative]
         codes = np.array([["TP", "FP"], ["FN", "TN"]])
         annot_matrix = np.empty((2, 2), dtype=object)
         for i in range(2):
             for j in range(2):
-                annot_matrix[i, j] = f"{codes[i,j]}\n{cm_percent[i,j]:.1f}%\n±{cm_std_percent[i,j]:.2f}%"
+                annot_matrix[i, j] = (f"{codes[i,j]}\n{cm_percent[i,j]:.2f}%\n±{cm_std_percent[i,j]:.2f} p.p."
+                                      if valid[i,j] else f"{codes[i,j]}\n—")
     else:
         row_sums = cm.sum(axis=1, keepdims=True)
         cm_percent = np.divide(cm, row_sums, out=np.zeros_like(cm), where=row_sums != 0) * 100.0
-        annot_matrix = np.vectorize(lambda value: f"{value:.1f}%")(cm_percent)
+        annot_matrix = np.vectorize(lambda value: f"{value:.2f}%")(cm_percent)
         x_labels = class_labels or list(range(cm.shape[0]))
         y_labels = x_labels
 
@@ -1439,7 +1453,8 @@ class melm():
                         "accuracy_train_per_fold": [metric_train],
                         "accuracy_test_per_fold": [metric_test],
                         "confusion_matrix_train_std": np.zeros_like(cm_train, dtype=float) if cm_train is not None else None,
-                        "confusion_matrix_test_std": np.zeros_like(cm_test, dtype=float) if cm_test is not None else None
+                        "confusion_matrix_test_std": np.zeros_like(cm_test, dtype=float) if cm_test is not None else None,
+                        "confusion_matrix_test_per_fold": [cm_test] if cm_test is not None else None
                     })
         
         else:
@@ -1592,6 +1607,7 @@ class melm():
                         "confusion_matrix_test": np.mean(cms_test, axis=0) if cms_test else None,
                         "confusion_matrix_train_std": np.std(cms_train, axis=0) if cms_train else None,
                         "confusion_matrix_test_std": np.std(cms_test, axis=0) if cms_test else None,
+                        "confusion_matrix_test_per_fold": cms_test if cms_test else None,
                         "accuracy_train_per_fold": [float(v * 100.0) for v in acc_train] if Elm_Type == 1 else list(map(float, acc_train)),
                         "accuracy_test_per_fold": [float(v * 100.0) for v in acc_test] if Elm_Type == 1 else list(map(float, acc_test))
                     }
@@ -1916,8 +1932,8 @@ def generate_html_report_elm(global_results, act_results, diagnostics=None,
         if cm is None or not np.asarray(cm).size or np.asarray(cm).sum() <= 0:
             return None
         plot_and_save_cm(cm, title, os.path.join(img_dir, filename),
-                         cm_std=result.get("confusion_matrix_test_std"),
-                         class_labels=class_labels, language=language)
+                         class_labels=class_labels, language=language,
+                         cm_folds=result.get("confusion_matrix_test_per_fold"))
         return img_href(filename)
 
     best = global_results["max"]
