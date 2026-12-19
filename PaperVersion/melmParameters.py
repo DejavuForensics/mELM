@@ -38,6 +38,43 @@ def confusion_percentages(matrices):
                      where=support != 0) * 100.0
 
 
+class FeatureAuditWriter:
+    """Grava uma linha por atributo e fold, independente do classificador."""
+    def __init__(self, file):
+        self.writer = csv.writer(file)
+        self.rows = {}
+        self.writer.writerow(['fold', 'feature_id', 'feature_name', 'selection_method',
+                              'selection_score', 'selection_threshold', 'status'])
+
+    def writerow(self, row):
+        key = tuple(row[:2])
+        values = tuple(row)
+        if key in self.rows:
+            if self.rows[key] != values:
+                raise ValueError(f'Seleção inconsistente para fold/atributo {key}.')
+            return
+        self.rows[key] = values
+        self.writer.writerow(row)
+
+
+class SelectedFeatureWriter:
+    """Exporta o mapa de posições efetivamente usado em cada fold."""
+    def __init__(self, file):
+        self.writer = csv.writer(file)
+        self.maps = {}
+        self.writer.writerow(['fold', 'selected_position', 'original_position', 'feature_name'])
+
+    def write_fold(self, fold, selected_cols, names):
+        mapping = tuple((position, col + 1, names[col])
+                        for position, col in enumerate(selected_cols, start=1))
+        if fold in self.maps:
+            if self.maps[fold] != mapping:
+                raise ValueError(f'Mapa de atributos inconsistente para fold {fold}.')
+            return
+        self.maps[fold] = mapping
+        self.writer.writerows((fold, *entry) for entry in mapping)
+
+
 def plot_and_save_cm(cm, title, filename, class_labels=None, language='pt-br', cm_folds=None):
     """
     Gera a matriz de confusão binária em porcentagem por classe real.
@@ -1118,6 +1155,8 @@ def mElmLearning(train_data, test_data, Elm_Type, NumberofHiddenNeurons,
     names = list(feature_names or [f"feature_{i + 1}" for i in range(x_train_raw.shape[1])])
     if len(names) != x_train_raw.shape[1]:
         names = [f"feature_{i + 1}" for i in range(x_train_raw.shape[1])]
+    if selected_writer is not None:
+        selected_writer.write_fold(int(execution) + 1, selected_cols, names)
     selection_threshold = threshold if feature_selection == 'correlation' else (
         variance_threshold if feature_selection == 'variance' else ''
     )
@@ -1139,12 +1178,10 @@ def mElmLearning(train_data, test_data, Elm_Type, NumberofHiddenNeurons,
             score = correlations.get(col, variances.get(col, ""))
         score_text = f"{score:.8f}" if isinstance(score, (int, float, np.floating)) else ""
         threshold_text = f"{selection_threshold:.8g}" if isinstance(selection_threshold, (int, float, np.floating)) else ""
-        row = [ActivationFunction, int(NumberofHiddenNeurons), int(execution) + 1,
-               col + 1, names[col], feature_selection, score_text, threshold_text, status]
+        row = [int(execution) + 1, col + 1, names[col], feature_selection,
+               score_text, threshold_text, status]
         if audit_writer is not None:
             audit_writer.writerow(row)
-        if selected_writer is not None and col in selected_set:
-            selected_writer.writerow(row)
 
     train_data = np.column_stack((y_train_raw, x_train_raw[:, selected_cols]))
     test_data = np.column_stack((test_data[:, 0], x_test_raw[:, selected_cols]))
@@ -1383,14 +1420,8 @@ class melm():
         selected_path = os.path.join(result_dir, "melm_feature_audit_selected.csv")
         audit_file = open(audit_path, "w", newline="", encoding="utf-8")
         selected_file = open(selected_path, "w", newline="", encoding="utf-8")
-        audit_writer = csv.writer(audit_file)
-        selected_writer = csv.writer(selected_file)
-        audit_header = [
-            "activation", "n_hidden", "fold", "feature_id", "feature_name",
-            "selection_method", "selection_score", "selection_threshold", "status"
-        ]
-        audit_writer.writerow(audit_header)
-        selected_writer.writerow(audit_header)
+        audit_writer = FeatureAuditWriter(audit_file)
+        selected_writer = SelectedFeatureWriter(selected_file)
         
         if use_separate_files:
             # MODO 1: Arquivos de treino/teste separados (sem K-fold)
