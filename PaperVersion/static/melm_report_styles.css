@@ -955,6 +955,7 @@ body {
 .diagnosis-card.status-unstable  { border-left-color: #ef6c00; }
 .diagnosis-card.status-poor      { border-left-color: #ad6800; }
 .diagnosis-card.status-skipped   { border-left-color: #6b7280; }
+.diagnosis-card.status-failed    { border-left-color: #c62828; }
 .diagnosis-card.status-unknown   { border-left-color: #9ca3af; }
 
 .diagnosis-status-pill.status-excellent { background: #e8f5e9; color: #1b5e20; border-color: #a5d6a7; }

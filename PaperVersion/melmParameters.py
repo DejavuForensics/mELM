@@ -1414,9 +1414,11 @@ class melm():
         
         combo_results = []
         skipped_info = {}
+        failure_info = {}
         script_dir = os.path.dirname(os.path.abspath(__file__))
         run_stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        result_dir = output_dir or os.path.join(script_dir, "results", f"melm_{run_stamp}")
+        result_dir = (os.path.abspath(output_dir) if output_dir else
+                      os.path.join(script_dir, "results", f"melm_{run_stamp}"))
         os.makedirs(result_dir, exist_ok=True)
         audit_path = os.path.join(result_dir, "melm_feature_audit.csv")
         selected_path = os.path.join(result_dir, "melm_feature_audit_selected.csv")
@@ -1452,11 +1454,16 @@ class melm():
                     if verbose:
                         print(f'\n=== Avaliando: Ativação={af}, Neurônios={nh} ===')
                     
-                    TA, TeA, TT, Tt, cm_train, cm_test = mElmLearning(
-                        train_data, test_data, Elm_Type, nh, af, 0, 1, verbose, virusNorm,
-                        threshold, leakage_threshold, audit_writer, selected_writer, feature_names,
-                        feature_selection, variance_threshold
-                    )
+                    try:
+                        TA, TeA, TT, Tt, cm_train, cm_test = mElmLearning(
+                            train_data, test_data, Elm_Type, nh, af, 0, 1, verbose, virusNorm,
+                            threshold, leakage_threshold, audit_writer, selected_writer, feature_names,
+                            feature_selection, variance_threshold
+                        )
+                    except (ValueError, np.linalg.LinAlgError, FloatingPointError, OverflowError) as exc:
+                        failure_info.setdefault(af, []).append({"n_hidden": nh, "reason": str(exc)})
+                        print(f"Falha em {af} (h={nh}): {exc}")
+                        continue
                     
                     # Para classificação, métricas em porcentagem; para regressão, usa RMSE bruto
                     if Elm_Type == 1:
@@ -1549,6 +1556,7 @@ class melm():
                     
                     acc_train, acc_test, t_train, t_test = [], [], [], []
                     cms_train, cms_test = [], []
+                    failed = False
                     
                     for i, (tr_idx, te_idx) in enumerate(kf.split(samples_index, all_data[samples_index, 0] if int(Elm_Type) != 0 else None)):
                         # ✓ INFORMAÇÃO DE PROGRESSO
@@ -1563,11 +1571,17 @@ class melm():
                         train_data = all_data[samples_index[tr_idx], :]
                         test_data = all_data[samples_index[te_idx], :]
                         
-                        TA, TeA, TT, Tt, cm_train, cm_test = mElmLearning(
-                            train_data, test_data, Elm_Type, nh, af, i, kfold, verbose, virusNorm,
-                            threshold, leakage_threshold, audit_writer, selected_writer, feature_names,
-                            feature_selection, variance_threshold
-                        )
+                        try:
+                            TA, TeA, TT, Tt, cm_train, cm_test = mElmLearning(
+                                train_data, test_data, Elm_Type, nh, af, i, kfold, verbose, virusNorm,
+                                threshold, leakage_threshold, audit_writer, selected_writer, feature_names,
+                                feature_selection, variance_threshold
+                            )
+                        except (ValueError, np.linalg.LinAlgError, FloatingPointError, OverflowError) as exc:
+                            failure_info.setdefault(af, []).append({"n_hidden": nh, "fold": i + 1, "reason": str(exc)})
+                            print(f"Falha em {af} (h={nh}, fold={i+1}): {exc}")
+                            failed = True
+                            break
                         
                         # ✓ RESUMO DO FOLD
                         if verbose:
@@ -1586,6 +1600,8 @@ class melm():
                         if cm_test is not None:
                             cms_test.append(cm_test.astype(float))
                     
+                    if failed:
+                        continue
                     # Agrega métricas através dos folds
                     if Elm_Type == 1:
                         # Classificação: reporta acurácia em porcentagem
@@ -1660,6 +1676,10 @@ class melm():
             print("[ETAPA 5/6] Resultados globais (mELM)")
             print("="*60)
         
+        if not combo_results:
+            audit_file.close()
+            selected_file.close()
+            raise RuntimeError("Nenhuma configuração foi concluída. Consulte as falhas no terminal.")
         # Determina melhores/piores configurações de acordo com o tipo de tarefa
         if Elm_Type == 1:
             # Classificação: maior acurácia é melhor
@@ -1746,7 +1766,7 @@ class melm():
         }
         generate_html_report_elm(
             global_results, act_results, diagnostics_dict, output_file=report_path,
-            class_labels=class_labels, skipped_info=skipped_info,
+            class_labels=class_labels, skipped_info=skipped_info, failure_info=failure_info,
             language=language, report_config=report_config
         )
 
@@ -1845,7 +1865,7 @@ def plot_melm_best_boxplots(act_results, output_dir, is_classification=True, lan
 
 def generate_html_report_elm(global_results, act_results, diagnostics=None,
                              output_file='elm_report.html', class_labels=None,
-                             skipped_info=None, language='pt-br', report_config=None):
+                             skipped_info=None, language='pt-br', report_config=None, failure_info=None):
     """Renderiza o dashboard mELM com o tema, seções e seleção de idioma do SVM-new."""
     language = str(language).lower()
     is_english = language == "en"
@@ -2094,6 +2114,41 @@ def generate_html_report_elm(global_results, act_results, diagnostics=None,
                 "recommendation": recommendation, "evidence": evidence,
                 "n_hidden": item.get("n_hidden"),
             }
+
+    # Ativações não executadas e falhas não possuem métricas de desempenho.
+    for name, info in (skipped_info or {}).items():
+        localized_diagnostics[name] = {
+            'status': 'skipped', 'n_hidden': None,
+            'problem': 'Skipped by time estimate' if is_english else 'Pulada pela estimativa de tempo',
+            'evidence': [
+                (f"Estimated time: {info['estimated_seconds']:.2f} s" if is_english else f"Tempo estimado: {info['estimated_seconds']:.2f} s"),
+                (f"Time limit: {info['limit_seconds']:.2f} s" if is_english else f"Limite de tempo: {info['limit_seconds']:.2f} s"),
+            ],
+            'explanation': ('The estimate exceeded the configured limit. No training was performed.' if is_english
+                            else 'A estimativa excedeu o limite configurado. O treinamento não foi executado.'),
+            'recommendation': ('Review the estimate or adjust the time limit before a new run.' if is_english
+                               else 'Revise a estimativa ou ajuste o limite de tempo em uma nova execução.'),
+        }
+    for name, failures in (failure_info or {}).items():
+        details = []
+        for failure in failures:
+            location = f"h={failure['n_hidden']}"
+            if 'fold' in failure:
+                location += f", fold={failure['fold']}"
+            details.append(f"{location}: {failure['reason']}")
+        failure_card = {
+            'status': 'failed', 'n_hidden': None,
+            'problem': 'Processing failure' if is_english else 'Falha de processamento',
+            'evidence': details,
+            'explanation': ('The listed configurations failed and were excluded from performance results.' if is_english
+                            else 'As configurações listadas falharam e foram excluídas dos resultados de desempenho.'),
+            'recommendation': ('Inspect the error and rerun the affected configurations.' if is_english
+                               else 'Verifique o erro e reexecute as configurações afetadas.'),
+        }
+        if name in localized_diagnostics:
+            localized_diagnostics[name + ' — ' + ('Failures' if is_english else 'Falhas')] = failure_card
+        else:
+            localized_diagnostics[name] = failure_card
 
     # Same stylesheet and visual language as SVM-new.
     assets_dir = os.path.join(script_dir, "static")
