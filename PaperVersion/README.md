@@ -164,6 +164,8 @@ python .\melmParameters.py -tall .\data\heart_scale -ty 1 -nh 50 -af linear -kfo
 
 O idioma não altera o treinamento nem as auditorias CSV. O relatório usa o mesmo template com textos localizados; não há uma pasta de código separada para o inglês.
 
+Na aba **Diagnósticos**, ativações puladas pela estimativa aparecem no seletor com o tempo estimado e o limite. Falhas de processamento são identificadas separadamente, com a configuração e a mensagem de erro; configurações com baixo desempenho mantêm o diagnóstico baseado nas métricas. Resultados de configurações que falharam são excluídos do ranking. Se nenhuma configuração for concluída, o relatório não é gerado e o terminal informa a falha.
+
 ## Estimativa de duração
 
 O estimador mELM usa uma aproximação de custo por ativação e configuração de neurônios baseada em:
@@ -219,6 +221,15 @@ python .\melmParameters.py -tall .\data\heart_scale -ty 1 -nh 50,100 -af all -kf
 
 O conjunto `heart_scale` contém apenas 270 amostras e 13 atributos; essas execuções servem para conferir o fluxo e comparar ativações nesse dataset, não para generalizar conclusões para outros problemas.
 
+### Validação dos três modos de seleção
+
+Na raiz do repositório, execute os comandos abaixo para comparar os modos com a mesma semente, divisão e grade de modelos.
+
+```bash
+python PaperVersion/melmParameters.py -tall PaperVersion/data/heart_scale -ty 1 -nh 50,100 -af linear,sigmoid,erosion,dilation -kfold 5 -sd 42 --force-all-kernels --output-dir PaperVersion/results/task9_none
+python PaperVersion/melmParameters.py -tall PaperVersion/data/heart_scale -ty 1 -nh 50,100 -af linear,sigmoid,erosion,dilation -kfold 5 -sd 42 --force-all-kernels --feature-selection correlation -threshold 0.05 --output-dir PaperVersion/results/task9_correlation
+python PaperVersion/melmParameters.py -tall PaperVersion/data/heart_scale -ty 1 -nh 50,100 -af linear,sigmoid,erosion,dilation -kfold 5 -sd 42 --force-all-kernels --feature-selection variance --variance-threshold 0.2 --output-dir PaperVersion/results/task9_variance
+```
 ## Referências
 
 - Lima, S. M. L. **Sistema inteligente para classificação de lesões em imagens de mamografia**. Tese de doutorado, UFPE, 2016, seção 5.2.1, equações 55–62. [Repositório da UFPE (PDF)](https://repositorio.ufpe.br/bitstream/123456789/18361/1/tese-completa-Sidney_Lima_v21.pdf).

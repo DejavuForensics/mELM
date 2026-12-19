@@ -175,8 +175,8 @@
     <div id="activation-diagnostics-items">
     {% for name, item in diagnostics.items() %}
     <article class="diagnosis-card status-{{ item.status }}" data-activation-item="{{ loop.index0 }}">
-      <h3>{{ name }} (h={{ item.n_hidden }}) — {{ item.problem }}</h3>
-      <h4>{{ labels.observed_metrics }}</h4>
+      <h3>{{ name }}{% if item.n_hidden is not none %} (h={{ item.n_hidden }}){% endif %} — {{ item.problem }}</h3>
+      {% if item.status not in ['skipped', 'failed'] %}<h4>{{ labels.observed_metrics }}</h4>{% endif %}
       <ul class="diagnosis-evidence-list">{% for metric in item.evidence %}<li>{{ metric }}</li>{% endfor %}</ul>
       <p><b>{{ labels.explanation }}:</b> {{ item.explanation }}</p>
       <p><b>{{ labels.recommendation }}:</b> {{ item.recommendation }}</p>
