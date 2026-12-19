@@ -166,6 +166,8 @@ O idioma não altera o treinamento nem as auditorias CSV. O relatório usa o mes
 
 Na aba **Diagnósticos**, ativações puladas pela estimativa aparecem no seletor com o tempo estimado e o limite. Falhas de processamento são identificadas separadamente, com a configuração e a mensagem de erro; configurações com baixo desempenho mantêm o diagnóstico baseado nas métricas. Resultados de configurações que falharam são excluídos do ranking. Se nenhuma configuração for concluída, o relatório não é gerado e o terminal informa a falha.
 
+Os tempos de treino e teste são exibidos em segundos com duas casas decimais no dashboard e no resumo do terminal. Tempos muito curtos podem aparecer como `0.00 s` por arredondamento. Os cálculos mantêm a precisão original. Os boxplots de desempenho são horizontais e identificam a ativação e o número de neurônios.
+
 ## Estimativa de duração
 
 O estimador mELM usa uma aproximação de custo por ativação e configuração de neurônios baseada em:

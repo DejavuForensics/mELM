@@ -1637,7 +1637,7 @@ class melm():
                     else:
                         print(f'  Train RMSE: {mean_tr:.6f} ± {std_tr:.6f}')
                         print(f'  Test RMSE:  {mean_te:.6f} ± {std_te:.6f}')
-                    print(f'  Tempo médio: Train={mean_tt:.4f}s, Test={mean_et:.4f}s')
+                    print(f'  Tempo médio: Train={mean_tt:.2f}s, Test={mean_et:.2f}s')
                     print('─'*80 + '\n')
                     
                     # Prepara resultado atual para combo_results e diagnóstico
@@ -1702,8 +1702,8 @@ class melm():
             else:
                 print(f"  RMSE Treino: {best_test['accuracy_train']:.6f} ± {best_test['std_train']:.6f}")
                 print(f"  RMSE Teste: {best_test['accuracy_test']:.6f} ± {best_test['std_test']:.6f}")
-            print(f"  Tempo Treino: {best_test['time_train']:.4f}s ± {best_test['std_time_train']:.4f}s")
-            print(f"  Tempo Teste:  {best_test['time_test']:.4f}s ± {best_test['std_time_test']:.4f}s")
+            print(f"  Tempo Treino: {best_test['time_train']:.2f}s ± {best_test['std_time_train']:.2f}s")
+            print(f"  Tempo Teste:  {best_test['time_test']:.2f}s ± {best_test['std_time_test']:.2f}s")
             
             print(f"\nPior Configuração:")
             print(f"  Ativação: {worst_test['act']}")
@@ -1714,8 +1714,8 @@ class melm():
             else:
                 print(f"  RMSE Treino: {worst_test['accuracy_train']:.6f} ± {worst_test['std_train']:.6f}")
                 print(f"  RMSE Teste: {worst_test['accuracy_test']:.6f} ± {worst_test['std_test']:.6f}")
-            print(f"  Tempo Treino: {worst_test['time_train']:.4f}s ± {worst_test['std_time_train']:.4f}s")
-            print(f"  Tempo Teste:  {worst_test['time_test']:.4f}s ± {worst_test['std_time_test']:.4f}s")
+            print(f"  Tempo Treino: {worst_test['time_train']:.2f}s ± {worst_test['std_time_train']:.2f}s")
+            print(f"  Tempo Teste:  {worst_test['time_test']:.2f}s ± {worst_test['std_time_test']:.2f}s")
         
         # Prepara resultados por função de ativação
         act_results = {}
