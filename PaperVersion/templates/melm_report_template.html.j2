@@ -68,11 +68,11 @@
       <div class="metric-row"><span class="metric-label">{{ labels.configuration }}</span><span class="metric-value">{{ result.n_hidden }}</span></div>
       <div class="metric-row"><span class="metric-label">{{ labels.train_metric }}</span><span class="metric-value">{{ "%.2f"|format(result.accuracy_train) }}{{ metric_unit }} ± {{ "%.2f"|format(result.std_train) }}{{ metric_unit }}</span></div>
       <div class="metric-row"><span class="metric-label">{{ labels.test_metric }}</span><span class="metric-value">{{ "%.2f"|format(result.accuracy_test) }}{{ metric_unit }} ± {{ "%.2f"|format(result.std_test) }}{{ metric_unit }}</span></div>
-      <div class="metric-row"><span class="metric-label">{{ labels.train_time }}</span><span class="metric-value">{{ "%.4f"|format(result.time_train) }} s ± {{ "%.4f"|format(result.std_time_train) }} s</span></div>
-      <div class="metric-row"><span class="metric-label">{{ labels.test_time }}</span><span class="metric-value">{{ "%.4f"|format(result.time_test) }} s ± {{ "%.4f"|format(result.std_time_test) }} s</span></div>
+      <div class="metric-row"><span class="metric-label">{{ labels.train_time }}</span><span class="metric-value">{{ "%.2f"|format(result.time_train) }} s ± {{ "%.2f"|format(result.std_time_train) }} s</span></div>
+      <div class="metric-row"><span class="metric-label">{{ labels.test_time }}</span><span class="metric-value">{{ "%.2f"|format(result.time_test) }} s ± {{ "%.2f"|format(result.std_time_test) }} s</span></div>
       {% if is_classification %}
         {% set cm = cm_global_best if key == 'best' else cm_global_worst %}
-        {% if cm %}<div class="cm-container"><img class="cm-image" src="{{ cm }}" alt="{{ labels.confusion }}"></div>{% endif %}
+        {% if cm %}<div class="cm-container"><img class="cm-image" src="{{ cm }}" alt="{{ labels.confusion if key == 'best' else labels.confusion_worst }}"></div>{% endif %}
       {% endif %}
     </article>
     {% endfor %}
@@ -145,12 +145,12 @@
             <li><span class="metric-name">{{ labels.configuration }}</span><span class="metric-val">{{ result.n_hidden }}</span></li>
             <li><span class="metric-name">{{ labels.test_metric }}</span><span class="metric-val">{{ "%.2f"|format(result.accuracy_test) }}{{ metric_unit }} ± {{ "%.2f"|format(result.std_test) }}{{ metric_unit }}</span></li>
             <li><span class="metric-name">{{ labels.train_metric }}</span><span class="metric-val">{{ "%.2f"|format(result.accuracy_train) }}{{ metric_unit }} ± {{ "%.2f"|format(result.std_train) }}{{ metric_unit }}</span></li>
-            <li><span class="metric-name">{{ labels.test_time }}</span><span class="metric-val">{{ "%.4f"|format(result.time_test) }} s ± {{ "%.4f"|format(result.std_time_test) }} s</span></li>
-            <li><span class="metric-name">{{ labels.train_time }}</span><span class="metric-val">{{ "%.4f"|format(result.time_train) }} s ± {{ "%.4f"|format(result.std_time_train) }} s</span></li>
+            <li><span class="metric-name">{{ labels.test_time }}</span><span class="metric-val">{{ "%.2f"|format(result.time_test) }} s ± {{ "%.2f"|format(result.std_time_test) }} s</span></li>
+            <li><span class="metric-name">{{ labels.train_time }}</span><span class="metric-val">{{ "%.2f"|format(result.time_train) }} s ± {{ "%.2f"|format(result.std_time_train) }} s</span></li>
           </ul>
           {% if is_classification and act_cm.get(name) %}
             {% set cm = act_cm[name].best if key == 'best_scenario' else act_cm[name].worst %}
-            {% if cm %}<div class="cm-container"><img class="cm-image" src="{{ cm }}" alt="{{ labels.confusion }} {{ name }}"></div>{% endif %}
+            {% if cm %}<div class="cm-container"><img class="cm-image" src="{{ cm }}" alt="{{ labels.confusion if key == 'best_scenario' else labels.confusion_worst }} — {{ name }}"></div>{% endif %}
           {% endif %}
         </article>
         {% endif %}
