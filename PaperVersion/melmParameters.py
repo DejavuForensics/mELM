@@ -1171,8 +1171,10 @@ def mElmLearning(train_data, test_data, Elm_Type, NumberofHiddenNeurons,
             status = "constant"
             score = correlations.get(col, variances.get(col, ""))
         elif col in selected_set:
-            status = "selected"
             score = correlations.get(col, variances.get(col, ""))
+            # O fallback da correlação pode manter atributos abaixo do limiar.
+            status = ("selected_fallback" if feature_selection == 'correlation'
+                      and threshold is not None and abs(score) < threshold else "selected")
         else:
             status = "below_threshold"
             score = correlations.get(col, variances.get(col, ""))
